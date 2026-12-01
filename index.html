@@ -336,6 +336,7 @@ function cargar(mensajeConfirmado){
 const rubrosAnuales=[groups[0],groups[1],gastosEmpresa,groups[2],groups[3]];
 const columnasAnuales=['Mes','Ingresos','Propiedades e inversiones','Nóminas',gastosEmpresa,'Gastos financieros','Por clasificar','Gastos totales','UTILIDAD/PÉRDIDA','Estado'];
 const colGastoTotal=columnasAnuales.indexOf('Gastos totales'),colEstadoAnual=columnasAnuales.length-1;
+const AMORT_REVISION='ALCADI-03';
 let amortDatos=null,amortCargando=false;
 const amortTot=r=>r.total??(r.capital+r.interes+r.otros);
 const aporteAmort=r=>r.aporte??null;
@@ -518,6 +519,12 @@ function cargarAmort(){
     d.avisos.length?'Hay avisos de lectura o diferencias en el libro. Revísalos antes de utilizar el reporte.':
     !d.filas.length?'Todavía no hay tablas registradas.':'Los pagos sin captura se muestran con un guion.';
   $('amortAvisos').innerHTML=d.avisos.length?'<details><summary>Ver avisos de amortización</summary><ul>'+d.avisos.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':'';
+  const revision=d.revision||'sin identificar';
+  $('amortEstado').textContent+=' Pantalla: '+AMORT_REVISION+' · Apps Script: '+revision+'.';
+  if(revision!==AMORT_REVISION)$('amortAvisos').textContent='La pantalla y Apps Script tienen versiones distintas. Actualiza la implementación que usa COFRA.';
+  else if(d.verificacion?.length)$('amortAvisos').innerHTML+='<details><summary>Verificación Alcadi BBVA · febrero y marzo 2026</summary>'+tablaAmort(
+   ['Mes','Cuota','Importe vinculado','Importe sin cuota','Resultado','Origen'],
+   d.verificacion.map(r=>[r.mes,r.cuota,amortCash(r.importe,'MXN'),amortCash(r.pendiente||null,'MXN'),r.resultado,r.referencias.join(' · ')]))+'</details>';
   const c=$('amortCredito'),a=$('amortAnio'),cPrev=c.value,aPrev=a.value;
   const creditos=new Map(d.filas.map(r=>[r.clave,r.empresa+' · '+r.id]));
   const anios=[...new Set(d.filas.flatMap(r=>[r.vence?.slice(0,4),...(r.cargos||[]).map(c=>c.fecha.slice(0,4))]).concat(gastosSinCuotaAmort(d.pendientes||[]).map(c=>c.fecha.slice(0,4))).filter(Boolean))].sort().reverse();
