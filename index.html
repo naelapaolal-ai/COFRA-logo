@@ -398,9 +398,16 @@ function fichaAmort(filas,porConciliar){
  const corte=corteGastosAmort(filas,porConciliar);
  const ultima=corte.ultimoVinculado?.cuota;
  const meses=new Set(filas.map(mesCuotaAmort).filter(Boolean));
- const restantes=new Set(filas.filter(r=>mesCuotaAmort(r)&&(!ultima||ordenCuotaAmort(r)>ordenCuotaAmort(ultima))).map(mesCuotaAmort));
+ const cubiertos=new Set(filas.filter(r=>r.pago>0).map(mesCuotaAmort).filter(Boolean));
+ const sinMes=filas.filter(r=>!mesCuotaAmort(r)).length;
  const prestado=filas[0]?.inicial??null;
- return {corte,prestado,plazo:meses.size,restantes:restantes.size,saldo:ultima?.saldo??null};
+ return {corte,prestado,plazo:meses.size,cubiertos:cubiertos.size,faltantes:meses.size-cubiertos.size,sinMes,saldo:ultima?.saldo??null};
+}
+const columnasMesesAmort=['Total de meses del crédito','Meses cubiertos','Meses faltantes'];
+const valoresMesesAmort=f=>[f.plazo,f.cubiertos,f.faltantes];
+function notaMesesAmort(f){
+ return 'Cubierto = mes del calendario con al menos una aportación de Heriberto vinculada. No confirma el pago completo al banco. Los faltantes incluyen meses anteriores sin aportación vinculada y meses futuros.'+
+  (f.sinMes?' El conteo incluye solo meses identificados. Hay cuotas cuyo mes no se pudo determinar.':'');
 }
 function desgloseAmort(filas,ultima){
  const sinFecha=filas.filter(r=>!mesCuotaAmort(r));
@@ -436,9 +443,9 @@ function saldoYGastosAmort(filas,porConciliar,cortes,moneda){
  const notaPendiente=porConciliar.length?' El acumulado incluye cargos por conciliar.':'';
  const notaFecha=v&&d.ultimo>v.fecha?' El gasto más reciente todavía no está vinculado a una cuota.':'';
  return '<h3>Total del crédito</h3><div class="scroll">'+tablaAmort(
-  ['Saldo inicial según tabla','Meses identificados','Meses programados después del corte','Aportaciones de Heriberto en Gastos','Saldo de capital programado al corte'],
-  [[amortCash(f.prestado,moneda),f.plazo,f.restantes,amortCash(d.acumulado,moneda),amortCash(f.saldo,moneda)]])+
-  '</div><p class="note">Última cuota vinculada: '+esc(periodo)+' · Último gasto: '+esc(fecha)+
+  ['Saldo inicial según tabla',...columnasMesesAmort,'Aportaciones de Heriberto en Gastos','Saldo de capital programado al corte'],
+  [[amortCash(f.prestado,moneda),...valoresMesesAmort(f),amortCash(d.acumulado,moneda),amortCash(f.saldo,moneda)]])+
+  '</div><p class="note">'+esc(notaMesesAmort(f))+'</p><p class="note">Última cuota vinculada: '+esc(periodo)+' · Último gasto: '+esc(fecha)+
   '. El corte corresponde a la última aportación de Heriberto vinculada. El saldo es una referencia de la tabla, sin intereses futuros; no confirma el saldo bancario.'+
   notaPendiente+notaFecha+'</p>'+mostrarDesgloseAmort(filas,v?.cuota,moneda)+
   (ultimo?'<details><summary>Ver saldo reportado por el contador al '+esc(dateLabel(ultimo.fecha))+'</summary><div class="scroll">'+tablaAmort(
@@ -565,9 +572,9 @@ function libroAmortExcel(x,datosAmort,modo,filtro){
  if(!c)return null;
  const otros=(datosAmort.pendientes||[]).filter(p=>p.clave===filtro);
  const f=fichaAmort(rs,otros),corte=f.corte,v=corte.ultimoVinculado;
- hoja('Total del crédito',['Crédito','Empresa','Acreedor','Moneda','Saldo inicial según tabla','Meses identificados','Meses programados después del corte','Aportaciones de Heriberto en Gastos','Saldo de capital programado al corte','Última cuota vinculada','Vencimiento de la cuota','Último gasto registrado','Nota'],
-  [[c.id,c.empresa,c.acreedor,c.moneda,importe(f.prestado),f.plazo,f.restantes,importe(corte.acumulado),importe(f.saldo),v?.cuota.cuota??null,v?(v.cuota.vence?fecha(v.cuota.vence):fechaVisibleAmort(v.cuota)):null,fecha(corte.ultimo),
-   'Corte según la última aportación de Heriberto vinculada. El saldo de la tabla excluye intereses futuros y no confirma el saldo bancario.'+(otros.length?' El total incluye cargos por conciliar.':'')]], [10,11],[4,7,8],[28,17,17,12,21,29,30,22,32,24,24,24,95]);
+ hoja('Total del crédito',['Crédito','Empresa','Acreedor','Moneda','Saldo inicial según tabla',...columnasMesesAmort,'Aportaciones de Heriberto en Gastos','Saldo de capital programado al corte','Última cuota vinculada','Vencimiento de la cuota','Último gasto registrado','Nota'],
+  [[c.id,c.empresa,c.acreedor,c.moneda,importe(f.prestado),...valoresMesesAmort(f),importe(corte.acumulado),importe(f.saldo),v?.cuota.cuota??null,v?(v.cuota.vence?fecha(v.cuota.vence):fechaVisibleAmort(v.cuota)):null,fecha(corte.ultimo),
+   notaMesesAmort(f)+' Corte según la última aportación de Heriberto vinculada. El saldo de la tabla excluye intereses futuros y no confirma el saldo bancario.'+(otros.length?' El total incluye cargos por conciliar.':'')]], [11,12],[4,8,9],[28,17,17,12,26,26,21,21,32,32,24,24,24,95]);
  const desglose=desgloseAmort(rs,v?.cuota);
  hoja('Desglose de mensualidades',['Concepto','Programado hasta la última cuota vinculada','Después del corte según tabla','Cuotas sin mes asignable','Moneda','Nota'],
   [...desglose.filas.map(([concepto,hasta,restante,sd])=>[concepto,importe(hasta),importe(restante),importe(sd),c.moneda,concepto==='Total de mensualidades'?desglose.nota:'']),
