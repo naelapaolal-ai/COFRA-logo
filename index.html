@@ -336,7 +336,7 @@ function cargar(mensajeConfirmado){
 const rubrosAnuales=[groups[0],groups[1],gastosEmpresa,groups[2],groups[3]];
 const columnasAnuales=['Mes','Ingresos','Propiedades e inversiones','Nóminas',gastosEmpresa,'Gastos financieros','Por clasificar','Gastos totales','UTILIDAD/PÉRDIDA','Estado'];
 const colGastoTotal=columnasAnuales.indexOf('Gastos totales'),colEstadoAnual=columnasAnuales.length-1;
-const AMORT_REVISION='AUTOS-02';
+const AMORT_REVISION='AUTOS-03';
 let amortDatos=null,amortCargando=false;
 const amortTot=r=>r.total??(r.capital+r.interes+r.otros);
 const aporteAmort=r=>r.aporte??null;
@@ -348,9 +348,18 @@ const marcaVinculoAmort=(r,c)=>r.mesAsociacion
  :r.asociacionMensual&&c.fecha!==r.vence&&c.fecha.slice(0,7)===mesCuotaAmort(r)?' · Mismo mes; día distinto al vencimiento':'';
 
 const columnasCuotasAmort=['Periodo','Saldo inicial programado','Fecha de vencimiento','Pago a capital','Interés del periodo','IVA','Mensualidad completa programada','Saldo insoluto programado','Aportación programada de Heriberto','Aportación de Heriberto en Gastos'];
-const columnasSoloMensualidadesAmort=['Periodo','Fecha de vencimiento','Mensualidad programada'];
-const notaSoloMensualidadesAmort='Este crédito muestra las mensualidades programadas de la tabla. No lleva seguimiento de pagos ni desglose de capital e intereses.';
-const columnasCalendarioAmort=r=>r.vehiculo?columnasCuotasAmort.map((c,i)=>i===6?'Mensualidad · importe a pagar':c):columnasCuotasAmort;
+const columnasSoloMensualidadesAmort=['Periodo','Fecha de vencimiento','Mensualidad programada','Pago registrado en Gastos'];
+const notaSoloMensualidadesAmort='La mensualidad programada y los pagos vinculados desde Gastos se muestran por separado. El calendario no desglosa capital ni intereses.';
+const notaTaigunAmort='Alcadi cubre el crédito al 100 %. Las cuotas vencidas al 04/12/2026 se marcan como cubiertas por Alcadi, fuera de Gastos de Heriberto.';
+const columnasCalendarioAmort=r=>r.vehiculo?columnasCuotasAmort.filter((_,i)=>i!==1)
+ .map(c=>c==='Mensualidad completa programada'?'Mensualidad · importe a pagar':c)
+ .concat(r.clave==='TAIGUN'?['Cobertura Alcadi']:[]):columnasCuotasAmort;
+const estadoAlcadiAmort=r=>r.cubiertaAlcadi?'Cubierta por Alcadi':r.vence>'2026-12-04'?'Programada':'Sin fecha confirmada';
+function ajustarCalendarioAmort(r,campos){
+ if(!r.vehiculo)return campos;
+ const visibles=campos.filter((_,i)=>i!==1);
+ return r.clave==='TAIGUN'?visibles.concat(estadoAlcadiAmort(r)):visibles;
+}
 const amortCash=(n,m)=>n==null?'—':new Intl.NumberFormat('es-MX',{style:'currency',currency:m}).format(n/100)+' '+m;
 function tablaAmort(columnas,filas){
  return '<table><thead><tr>'+columnas.map(c=>'<th scope="col">'+esc(c)+'</th>').join('')+'</tr></thead><tbody>'+
@@ -401,7 +410,7 @@ function fichaAmort(filas,porConciliar){
  const corte=corteGastosAmort(filas,porConciliar);
  const ultima=corte.ultimoVinculado?.cuota;
  const meses=new Set(filas.map(mesCuotaAmort).filter(Boolean));
- const cubiertos=new Set(filas.filter(r=>r.pago>0).map(mesCuotaAmort).filter(Boolean));
+ const cubiertos=new Set(filas.filter(r=>r.pago>0||r.cubiertaAlcadi).map(mesCuotaAmort).filter(Boolean));
  const sinMes=filas.filter(r=>!mesCuotaAmort(r)).length;
  const prestado=filas[0]?.inicial??null;
  return {corte,prestado,plazo:meses.size,cubiertos:cubiertos.size,faltantes:meses.size-cubiertos.size,sinMes,saldo:ultima?.saldo??null};
@@ -446,9 +455,9 @@ function saldoYGastosAmort(filas,porConciliar,cortes,moneda){
  const notaPendiente=porConciliar.length?' El acumulado incluye cargos por conciliar.':'';
  const notaFecha=v&&d.ultimo>v.fecha?' El gasto más reciente todavía no está vinculado a una cuota.':'';
  return '<h3>Total del crédito</h3><div class="scroll">'+tablaAmort(
-  ['Saldo inicial según tabla',...columnasMesesAmort,'Aportaciones de Heriberto en Gastos','Saldo de capital programado al corte'],
-  [[amortCash(f.prestado,moneda),...valoresMesesAmort(f),amortCash(d.acumulado,moneda),amortCash(f.saldo,moneda)]])+
-  '</div><p class="note">'+esc(notaMesesAmort(f))+'</p><p class="note">Última cuota vinculada: '+esc(periodo)+' · Último gasto: '+esc(fecha)+
+  [...(filas[0]?.vehiculo?[]:['Saldo inicial según tabla']),...columnasMesesAmort,'Aportaciones de Heriberto en Gastos','Saldo de capital programado al corte'],
+  [[...(filas[0]?.vehiculo?[]:[amortCash(f.prestado,moneda)]),...valoresMesesAmort(f),amortCash(d.acumulado,moneda),amortCash(f.saldo,moneda)]])+
+  '</div><p class="note">'+esc(filas[0]?.clave==='TAIGUN'?notaTaigunAmort:notaMesesAmort(f))+'</p><p class="note">Última cuota vinculada: '+esc(periodo)+' · Último gasto: '+esc(fecha)+
   '. El corte corresponde a la última aportación de Heriberto vinculada. El saldo es una referencia de la tabla, sin intereses futuros; no confirma el saldo bancario.'+
   notaPendiente+notaFecha+'</p>'+mostrarDesgloseAmort(filas,v?.cuota,moneda)+
   (ultimo?'<details><summary>Ver saldo reportado por el contador al '+esc(dateLabel(ultimo.fecha))+'</summary><div class="scroll">'+tablaAmort(
@@ -476,7 +485,7 @@ function rendirAmort(){
   const rs=resumenAmort(filas,anio,amortDatos.pendientes);
   $('amortTabla').innerHTML=rs.length?tablaAmort(
    ['Empresa','Crédito','Acreedor','Moneda','Cuotas programadas','Mensualidades completas programadas','Aportación programada de Heriberto','Aportaciones incluidas','Importe registrado de Heriberto'],
-   rs.map(r=>[r.empresa,r.id,r.acreedor,r.moneda,r.cuotas,amortCash(r.cuotas?r.programado:null,r.moneda),amortCash(r.cuotas&&r.aporteCompleto?r.aporte:null,r.moneda),r.soloMensualidades?'—':r.pagos,amortCash(r.pagos?r.registrado:null,r.moneda)])):'';
+   rs.map(r=>[r.empresa,r.id,r.acreedor,r.moneda,r.cuotas,amortCash(r.cuotas?r.programado:null,r.moneda),amortCash(r.cuotas&&r.aporteCompleto?r.aporte:null,r.moneda),r.pagos,amortCash(r.pagos?r.registrado:null,r.moneda)])):'';
   $('amortPendientes').textContent='Para los créditos de Alcadi (excepto AC Logística), el importe registrado incluye también los gastos identificados por crédito y mes que aún no tienen cuota vinculada.';
   const sinFecha=filas.filter(r=>!mesCuotaAmort(r));
   if(sinFecha.length)$('amortTabla').innerHTML+='<h3>Cuotas sin año asignable</h3><p class="note">Se conservan las fechas de la hoja. Estas cuotas se muestran aparte de los totales anuales.</p>'+tablaAmort(
@@ -486,26 +495,19 @@ function rendirAmort(){
   const id=$('amortCredito').value,rs=filas.filter(r=>r.clave===id);
   const c=rs[0];
   $('amortTitle').textContent=c?'Amortización de créditos · '+c.empresa+' / '+c.id:'Amortización de créditos';
-  if(c?.soloMensualidades){
-   const total=rs.reduce((t,r)=>t+amortTot(r),0);
-   $('amortSaldo').innerHTML='<h3>Total del crédito</h3>'+tablaAmort(
-    ['Cuotas programadas','Total de mensualidades programadas'],[[rs.length,amortCash(total,c.moneda)]])+
-    '<p class="note">'+esc(notaSoloMensualidadesAmort)+'</p>';
-   $('amortTabla').innerHTML='<h3>Calendario de mensualidades</h3>'+tablaAmort(columnasSoloMensualidadesAmort,
-    rs.map(r=>[r.cuota,fechaVisibleAmort(r),amortCash(amortTot(r),r.moneda)]));
-   $('amortImprimir').disabled=$('amortExcel').disabled=false;
-   return;
-  }
   if(c){
    const cortes=(amortDatos.saldos||[]).filter(x=>x.clave===id).sort((a,b)=>b.fecha.localeCompare(a.fecha));
    const otros=(amortDatos.pendientes||[]).filter(x=>x.clave===id).sort((a,b)=>a.fecha.localeCompare(b.fecha));
-   $('amortSaldo').innerHTML=saldoYGastosAmort(rs,otros,cortes,c.moneda);
+   $('amortSaldo').innerHTML=c.soloMensualidades?'<h3>Total del crédito</h3>'+tablaAmort(
+    ['Cuotas programadas','Total de mensualidades programadas','Pagos registrados en Gastos'],
+    [[rs.length,amortCash(rs.reduce((t,r)=>t+amortTot(r),0),c.moneda),amortCash(corteGastosAmort(rs,otros).acumulado,c.moneda)]])+
+    '<p class="note">'+esc(notaSoloMensualidadesAmort)+'</p>':saldoYGastosAmort(rs,otros,cortes,c.moneda);
    if(otros.length)$('amortPendientes').innerHTML+='<h3>Cargos sin cuota vinculada</h3><p class="note">Salidas de Heriberto sin una cuota regular asociada. No se suman al comparativo de cuotas.</p><div class="scroll">'+tablaAmort(
     ['Fecha de cargo','Importe registrado','Referencia','Motivo'],otros.map(x=>[dateLabel(x.fecha),amortCash(x.total,c.moneda),x.ref,x.motivo]))+'</div>';
   }
   const diferencias=rs.filter(r=>r.pago!=null&&aporteAmort(r)!=null&&r.pago!==aporteAmort(r));
-  $('amortTabla').innerHTML=c?'<h3>Calendario de cuotas · '+esc(c.acreedor)+'</h3><p class="note">'+esc(c.moneda)+' · '+(c.vehiculo?'La mensualidad de la hoja es el importe a pagar. Los pagos registrados se muestran por separado.':'La mensualidad completa corresponde al calendario. La aportación registrada es solo lo que Heriberto entregó según Gastos.')+'</p><div class="scroll">'+tablaAmort(
-   columnasCalendarioAmort(c),rs.map(r=>[r.cuota,amortCash(r.inicial,r.moneda),fechaVisibleAmort(r),...[r.capital,r.interes,r.otros,amortTot(r),r.saldo,aporteAmort(r)].map(n=>amortCash(n,r.moneda)),amortCash(r.pago,r.moneda)+(r.pago!=null&&r.mesAsociacion?' · Vinculada por mes':'')]))+'</div>'+
+  $('amortTabla').innerHTML=c?.soloMensualidades?'<h3>Calendario de mensualidades</h3>'+tablaAmort(columnasSoloMensualidadesAmort,rs.map(r=>[r.cuota,fechaVisibleAmort(r),amortCash(amortTot(r),r.moneda),amortCash(r.pago,r.moneda)])):c?'<h3>Calendario de cuotas · '+esc(c.acreedor)+'</h3><p class="note">'+esc(c.moneda)+' · '+(c.vehiculo?'La mensualidad de la hoja es el importe a pagar. Los pagos registrados se muestran por separado.':'La mensualidad completa corresponde al calendario. La aportación registrada es solo lo que Heriberto entregó según Gastos.')+'</p><div class="scroll">'+tablaAmort(
+   columnasCalendarioAmort(c),rs.map(r=>ajustarCalendarioAmort(r,[r.cuota,amortCash(r.inicial,r.moneda),fechaVisibleAmort(r),...[r.capital,r.interes,r.otros,amortTot(r),r.saldo,aporteAmort(r)].map(n=>amortCash(n,r.moneda)),amortCash(r.pago,r.moneda)+(r.pago!=null&&r.mesAsociacion?' · Vinculada por mes':'')])))+'</div>'+
    (rs.some(r=>r.cargos?.length)?'<details><summary>Ver aportaciones de Heriberto y diferencias</summary>'+tablaAmort(['Periodo','Fecha del cargo','Importe','Origen'],rs.flatMap(r=>(r.cargos||[]).map(c=>[r.cuota,dateLabel(c.fecha),amortCash(c.total,r.moneda),c.ref+marcaVinculoAmort(r,c)])))+
    (diferencias.length?tablaAmort(['Periodo','Aportación registrada menos aportación programada'],diferencias.map(r=>[r.cuota,amortCash(r.pago-aporteAmort(r),r.moneda)])):'')+'</details>':''):'';
   $('amortImprimir').disabled=$('amortExcel').disabled=!c;
@@ -574,7 +576,7 @@ function libroAmortExcel(x,datosAmort,modo,filtro){
   const sinFecha=datosAmort.filas.filter(r=>!mesCuotaAmort(r));
   if(!rs.length&&!sinFecha.length)return null;
   hoja('Resumen anual',['Año','Empresa','Crédito','Acreedor','Moneda','Cuotas programadas','Mensualidades completas programadas','Aportación programada de Heriberto','Aportaciones incluidas','Importe registrado de Heriberto'],
-   rs.map(r=>[Number(filtro),r.empresa,r.id,r.acreedor,r.moneda,r.cuotas,importe(r.cuotas?r.programado:null),importe(r.cuotas&&r.aporteCompleto?r.aporte:null),r.soloMensualidades?null:r.pagos,importe(r.pagos?r.registrado:null)]),[],[6,7,9]);
+   rs.map(r=>[Number(filtro),r.empresa,r.id,r.acreedor,r.moneda,r.cuotas,importe(r.cuotas?r.programado:null),importe(r.cuotas&&r.aporteCompleto?r.aporte:null),r.pagos,importe(r.pagos?r.registrado:null)]),[],[6,7,9]);
   if(sinFecha.length)hoja('Cuotas sin año asignable',['Crédito','Moneda',...columnasCuotasAmort],
    sinFecha.map(r=>[r.id,r.moneda,...filaCalendarioExcel(r)]),[],[3,5,6,7,8,9,10,11]);
   pendientes((datosAmort.pendientes||[]).filter(c=>c.fecha.startsWith(filtro+'-')),true);
@@ -583,24 +585,25 @@ function libroAmortExcel(x,datosAmort,modo,filtro){
  const rs=datosAmort.filas.filter(r=>r.clave===filtro);
  const c=rs[0];
  if(!c)return null;
+ const otros=(datosAmort.pendientes||[]).filter(p=>p.clave===filtro);
  if(c.soloMensualidades){
-  hoja('Total del crédito',['Crédito','Empresa','Acreedor','Moneda','Cuotas programadas','Total de mensualidades programadas','Nota'],
-   [[c.id,c.empresa,c.acreedor,c.moneda,rs.length,importe(rs.reduce((t,r)=>t+amortTot(r),0)),notaSoloMensualidadesAmort]],[],[5]);
+  hoja('Total del crédito',['Crédito','Empresa','Acreedor','Moneda','Cuotas programadas','Total de mensualidades programadas','Pagos registrados en Gastos','Nota'],
+   [[c.id,c.empresa,c.acreedor,c.moneda,rs.length,importe(rs.reduce((t,r)=>t+amortTot(r),0)),importe(corteGastosAmort(rs,otros).acumulado),notaSoloMensualidadesAmort]],[],[5,6]);
   hoja('Tabla de amortización',columnasSoloMensualidadesAmort,
-   rs.map(r=>[r.cuota,r.vence?fecha(r.vence):fechaVisibleAmort(r),importe(amortTot(r))]),[1],[2]);
+   rs.map(r=>[r.cuota,r.vence?fecha(r.vence):fechaVisibleAmort(r),importe(amortTot(r)),importe(r.pago)]),[1],[2,3]);
+  pendientes(otros,false);
   return {wb,nombre:'COFRA_Amortizacion_AC_LOGISTICA.xlsx'};
  }
- const otros=(datosAmort.pendientes||[]).filter(p=>p.clave===filtro);
  const f=fichaAmort(rs,otros),corte=f.corte,v=corte.ultimoVinculado;
- hoja('Total del crédito',['Crédito','Empresa','Acreedor','Moneda','Saldo inicial según tabla',...columnasMesesAmort,'Aportaciones de Heriberto en Gastos','Saldo de capital programado al corte','Última cuota vinculada','Vencimiento de la cuota','Último gasto registrado','Nota'],
-  [[c.id,c.empresa,c.acreedor,c.moneda,importe(f.prestado),...valoresMesesAmort(f),importe(corte.acumulado),importe(f.saldo),v?.cuota.cuota??null,v?(v.cuota.vence?fecha(v.cuota.vence):fechaVisibleAmort(v.cuota)):null,fecha(corte.ultimo),
-   notaMesesAmort(f)+' Corte según la última aportación de Heriberto vinculada. El saldo de la tabla excluye intereses futuros y no confirma el saldo bancario.'+(otros.length?' El total incluye cargos por conciliar.':'')]], [11,12],[4,8,9],[28,17,17,12,26,26,21,21,32,32,24,24,24,95]);
+ hoja('Total del crédito',['Crédito','Empresa','Acreedor','Moneda',...(c.vehiculo?[]:['Saldo inicial según tabla']),...columnasMesesAmort,'Aportaciones de Heriberto en Gastos','Saldo de capital programado al corte','Última cuota vinculada','Vencimiento de la cuota','Último gasto registrado','Nota'],
+  [[c.id,c.empresa,c.acreedor,c.moneda,...(c.vehiculo?[]:[importe(f.prestado)]),...valoresMesesAmort(f),importe(corte.acumulado),importe(f.saldo),v?.cuota.cuota??null,v?(v.cuota.vence?fecha(v.cuota.vence):fechaVisibleAmort(v.cuota)):null,fecha(corte.ultimo),
+   (c.clave==='TAIGUN'?notaTaigunAmort:notaMesesAmort(f))+' Corte según la última aportación de Heriberto vinculada. El saldo de la tabla excluye intereses futuros y no confirma el saldo bancario.'+(otros.length?' El total incluye cargos por conciliar.':'')]], c.vehiculo?[10,11]:[11,12],c.vehiculo?[7,8]:[4,8,9]);
  const desglose=desgloseAmort(rs,v?.cuota);
  hoja('Desglose de mensualidades',['Concepto','Programado hasta la última cuota vinculada','Después del corte según tabla','Cuotas sin mes asignable','Moneda','Nota'],
   [...desglose.filas.map(([concepto,hasta,restante,sd])=>[concepto,importe(hasta),importe(restante),importe(sd),c.moneda,concepto==='Total de mensualidades'?desglose.nota:'']),
    ...(v?[['Aportaciones vinculadas hasta esta cuota',importe(desglose.vinculado),null,null,c.moneda,'Excluye cargos por conciliar.']]:[])],[],[1,2,3],[40,47,41,30,14,95]);
  hoja('Tabla de amortización',columnasCalendarioAmort(c),
-  rs.map(filaCalendarioExcel),[2],[1,3,4,5,6,7,8,9]);
+  rs.map(r=>ajustarCalendarioAmort(r,filaCalendarioExcel(r))),c.vehiculo?[1]:[2],c.vehiculo?[2,3,4,5,6,7,8]:[1,3,4,5,6,7,8,9]);
  const cargos=rs.flatMap(r=>(r.cargos||[]).map(p=>[r.cuota,fecha(p.fecha),importe(p.total),p.ref+marcaVinculoAmort(r,p)]));
  if(cargos.length)hoja('Aportaciones de Heriberto',['Periodo','Fecha de cargo','Importe','Origen'],cargos,[1],[2],[14,18,18,42]);
  const saldos=(datosAmort.saldos||[]).filter(r=>r.clave===filtro).sort((a,b)=>b.fecha.localeCompare(a.fecha));
