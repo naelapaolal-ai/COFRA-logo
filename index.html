@@ -336,14 +336,14 @@ function cargar(mensajeConfirmado){
 const rubrosAnuales=[groups[0],groups[1],gastosEmpresa,groups[2],groups[3]];
 const columnasAnuales=['Mes','Ingresos','Propiedades e inversiones','Nóminas',gastosEmpresa,'Gastos financieros','Por clasificar','Gastos totales','UTILIDAD/PÉRDIDA','Estado'];
 const colGastoTotal=columnasAnuales.indexOf('Gastos totales'),colEstadoAnual=columnasAnuales.length-1;
-const AMORT_REVISION='AUTOS-05';
+const AMORT_REVISION='AUTOS-06';
 let amortDatos=null,amortCargando=false;
 const amortTot=r=>r.total??(r.capital+r.interes+r.otros);
 const aporteAmort=r=>r.aporte??null;
 const fechaVisibleAmort=r=>r.venceOriginal||(r.vence?dateLabel(r.vence):'—');
 const mesCuotaAmort=r=>r.vence?.slice(0,7)||r.mesAsociacion||'';
 const ordenCuotaAmort=r=>r.vence||(r.mesAsociacion?r.mesAsociacion+'-00':'');
-const marcaVinculoAmort=(r,c)=>r.mesAsociacion
+const marcaVinculoAmort=(r,c)=>c.vinculoConfirmado?' · Vinculación confirmada con diferencia de importe':r.mesAsociacion
  ?' · Por mes: '+r.mesAsociacion+' (fecha original: '+fechaVisibleAmort(r)+')'
  :r.asociacionMensual&&c.fecha!==r.vence&&c.fecha.slice(0,7)===mesCuotaAmort(r)?' · Mismo mes; día distinto al vencimiento':'';
 
