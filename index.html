@@ -336,7 +336,7 @@ function cargar(mensajeConfirmado){
 const rubrosAnuales=[groups[0],groups[1],gastosEmpresa,groups[2],groups[3]];
 const columnasAnuales=['Mes','Ingresos','Propiedades e inversiones','Nóminas',gastosEmpresa,'Gastos financieros','Por clasificar','Gastos totales','UTILIDAD/PÉRDIDA','Estado'];
 const colGastoTotal=columnasAnuales.indexOf('Gastos totales'),colEstadoAnual=columnasAnuales.length-1;
-const AMORT_REVISION='AUTOS-09';
+const AMORT_REVISION='AUTOS-10';
 let amortDatos=null,amortCargando=false;
 const amortTot=r=>r.total??(r.capital+r.interes+r.otros);
 const aporteAmort=r=>r.aporte??null;
@@ -352,8 +352,8 @@ const columnasSoloMensualidadesAmort=['Periodo','Fecha de vencimiento','Mensuali
 const columnasTaosAmort=['Periodo','Fecha de vencimiento','Mensualidades programadas','Aportaciones de Heriberto'];
 const notaTaosAmort='TAOS: mensualidad de $15,899.34 MXN. Los cargos se vinculan por mes y año, con el importe real de Gastos. Se aceptan los cuatro cargos identificados con un centavo de diferencia y el anticipo del 25/08/2025 para la cuota del 08/09/2025.';
 const notaSoloMensualidadesAmort='La mensualidad programada y los pagos vinculados desde Gastos se muestran por separado. El calendario no desglosa capital ni intereses.';
-const AC_LOGISTICA_DESDE='2026-08';
-const notaAcAmort='AC Logística: solo se incluyen aportaciones vinculadas desde el 1 de agosto de 2026.';
+const AC_LOGISTICA_DESDE='2026-07';
+const notaAcAmort='AC Logística: solo se incluyen aportaciones vinculadas desde el 1 de julio de 2026.';
 function aplicarCorteAcAmort(d){
  const desdeCorte=fecha=>(fecha||'').slice(0,7)>=AC_LOGISTICA_DESDE;
  return {...d,filas:d.filas.map(r=>{
