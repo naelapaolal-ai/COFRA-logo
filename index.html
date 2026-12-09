@@ -336,7 +336,7 @@ function cargar(mensajeConfirmado){
 const rubrosAnuales=[groups[0],groups[1],gastosEmpresa,groups[2],groups[3]];
 const columnasAnuales=['Mes','Ingresos','Propiedades e inversiones','Nóminas',gastosEmpresa,'Gastos financieros','Por clasificar','Gastos totales','UTILIDAD/PÉRDIDA','Estado'];
 const colGastoTotal=columnasAnuales.indexOf('Gastos totales'),colEstadoAnual=columnasAnuales.length-1;
-const AMORT_REVISION='AUTOS-08';
+const AMORT_REVISION='AUTOS-09';
 let amortDatos=null,amortCargando=false;
 const amortTot=r=>r.total??(r.capital+r.interes+r.otros);
 const aporteAmort=r=>r.aporte??null;
@@ -352,7 +352,17 @@ const columnasSoloMensualidadesAmort=['Periodo','Fecha de vencimiento','Mensuali
 const columnasTaosAmort=['Periodo','Fecha de vencimiento','Mensualidades programadas','Aportaciones de Heriberto'];
 const notaTaosAmort='TAOS: mensualidad de $15,899.34 MXN. Los cargos se vinculan por mes y año, con el importe real de Gastos. Se aceptan los cuatro cargos identificados con un centavo de diferencia y el anticipo del 25/08/2025 para la cuota del 08/09/2025.';
 const notaSoloMensualidadesAmort='La mensualidad programada y los pagos vinculados desde Gastos se muestran por separado. El calendario no desglosa capital ni intereses.';
-const notaAcAmort='Para AC Logística solo se suman los pagos vinculados al calendario a partir de julio de 2026.';
+const AC_LOGISTICA_DESDE='2026-08';
+const notaAcAmort='AC Logística: solo se incluyen aportaciones vinculadas desde el 1 de agosto de 2026.';
+function aplicarCorteAcAmort(d){
+ const desdeCorte=fecha=>(fecha||'').slice(0,7)>=AC_LOGISTICA_DESDE;
+ return {...d,filas:d.filas.map(r=>{
+  if(r.clave!=='AC LOGISTICA')return r;
+  const mes=mesCuotaAmort(r);
+  const cargos=desdeCorte(mes)?(r.cargos||[]).filter(c=>c.fecha.slice(0,7)===mes):[];
+  return {...r,cargos,pago:cargos.length?cargos.reduce((s,c)=>s+c.total,0):null};
+ }),pendientes:(d.pendientes||[]).filter(c=>c.clave!=='AC LOGISTICA'||desdeCorte(c.fecha))};
+}
 const notaTaigunAmort='Alcadi cubre el crédito al 100 %. Las cuotas vencidas al 04/12/2026 se marcan como cubiertas por Alcadi, sin crear movimientos en Gastos.';
 const columnasCalendarioAmort=r=>r.vehiculo?columnasCuotasAmort.filter((_,i)=>i!==1&&(r.clave!=='TAIGUN'||i<8))
  .map(c=>c==='Mensualidad completa programada'?'Mensualidad · importe a pagar':c)
@@ -559,6 +569,7 @@ function cargarAmort(){
   $('amortEstado').textContent='Abre COFRA con tu cuenta autorizada.';fin();return;
  }
  google.script.run.withSuccessHandler(d=>{
+  d=aplicarCorteAcAmort(d);
   amortDatos=d;fin();
   $('amortEstado').textContent=d.sinLibro?'Falta conectar el libro Tablas de amortización.':
     !d.configurada?'Todavía faltan las pestañas de los créditos en el libro Tablas de amortización.':
@@ -567,6 +578,7 @@ function cargarAmort(){
   $('amortAvisos').innerHTML=d.avisos.length?'<details><summary>Ver avisos de amortización</summary><ul>'+d.avisos.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></details>':'';
   const revision=d.revision||'sin identificar';
   if(revision!==AMORT_REVISION)$('amortEstado').textContent+=' La pantalla ('+AMORT_REVISION+') y Apps Script ('+revision+') tienen versiones distintas. Actualiza la implementación que usa COFRA.';
+  else $('amortEstado').textContent+=' · Versión '+AMORT_REVISION;
   const c=$('amortCredito'),a=$('amortAnio'),cPrev=c.value,aPrev=a.value;
   const creditos=new Map(d.filas.map(r=>[r.clave,r.empresa+' · '+r.id]));
   const anios=[...new Set(d.filas.flatMap(r=>[mesCuotaAmort(r).slice(0,4),...(r.cargos||[]).map(c=>c.fecha.slice(0,4))]).concat(gastosSinCuotaAmort(d.pendientes||[]).map(c=>c.fecha.slice(0,4))).filter(Boolean))].sort().reverse();
