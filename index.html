@@ -336,7 +336,7 @@ function cargar(mensajeConfirmado){
 const rubrosAnuales=[groups[0],groups[1],gastosEmpresa,groups[2],groups[3]];
 const columnasAnuales=['Mes','Ingresos','Propiedades e inversiones','Nóminas',gastosEmpresa,'Gastos financieros','Por clasificar','Gastos totales','UTILIDAD/PÉRDIDA','Estado'];
 const colGastoTotal=columnasAnuales.indexOf('Gastos totales'),colEstadoAnual=columnasAnuales.length-1;
-const AMORT_REVISION='AUTOS-10';
+const AMORT_REVISION='AUTOS-11';
 let amortDatos=null,amortCargando=false;
 const amortTot=r=>r.total??(r.capital+r.interes+r.otros);
 const aporteAmort=r=>r.aporte??null;
@@ -350,7 +350,7 @@ const marcaVinculoAmort=(r,c)=>c.anticipoTaos?' · Anticipo del 25/08/2025 aplic
 const columnasCuotasAmort=['Periodo','Saldo inicial programado','Fecha de vencimiento','Pago a capital','Interés del periodo','IVA','Mensualidad completa programada','Saldo insoluto programado','Aportación programada de Heriberto','Aportación de Heriberto en Gastos'];
 const columnasSoloMensualidadesAmort=['Periodo','Fecha de vencimiento','Mensualidad programada','Aportación de Heriberto en Gastos'];
 const columnasTaosAmort=['Periodo','Fecha de vencimiento','Mensualidades programadas','Aportaciones de Heriberto'];
-const notaTaosAmort='TAOS: mensualidad de $15,899.34 MXN. Los cargos se vinculan por mes y año, con el importe real de Gastos. Se aceptan los cuatro cargos identificados con un centavo de diferencia y el anticipo del 25/08/2025 para la cuota del 08/09/2025.';
+const notaTaosAmort='TAOS: mensualidad de $15,899.34 MXN. Los cargos se vinculan por mes y año, con el importe real de Gastos. Se aceptan los cargos confirmados con un centavo de diferencia y el anticipo del 25/08/2025 para la cuota del 08/09/2025.';
 const notaSoloMensualidadesAmort='La mensualidad programada y los pagos vinculados desde Gastos se muestran por separado. El calendario no desglosa capital ni intereses.';
 const AC_LOGISTICA_DESDE='2026-07';
 const notaAcAmort='AC Logística: solo se incluyen aportaciones vinculadas desde el 1 de julio de 2026.';
@@ -536,8 +536,8 @@ function rendirAmort(){
    const otros=(amortDatos.pendientes||[]).filter(x=>x.clave===id).sort((a,b)=>a.fecha.localeCompare(b.fecha));
    const esTaos=c.clave==='TAOS 2025';
    $('amortSaldo').innerHTML=esTaos?'<h3>Total del crédito</h3>'+tablaAmort(
-    [...columnasMesesAmort,'Aportaciones de Heriberto vinculadas en Gastos'],
-    [[...valoresMesesAmort(ficha),amortCash(ficha.corte.acumulado,c.moneda)]])+
+    [...columnasMesesAmort,'Total de mensualidades programadas','Aportaciones de Heriberto vinculadas en Gastos'],
+    [[...valoresMesesAmort(ficha),amortCash(rs.reduce((t,r)=>t+amortTot(r),0),c.moneda),amortCash(ficha.corte.acumulado,c.moneda)]])+
     '<p class="note">'+esc(notaTaosAmort+' '+notaMesesAmort(ficha))+'</p>':c.soloMensualidades?'<h3>Total del crédito</h3>'+tablaAmort(
     [...columnasMesesAmort,'Total de mensualidades programadas','Aportaciones de Heriberto en Gastos'],
     [[...valoresMesesAmort(ficha),amortCash(rs.reduce((t,r)=>t+amortTot(r),0),c.moneda),amortCash(ficha.corte.acumulado,c.moneda)]])+
@@ -634,8 +634,8 @@ function libroAmortExcel(x,datosAmort,modo,filtro){
  const otros=(datosAmort.pendientes||[]).filter(p=>p.clave===filtro);
  if(c.clave==='TAOS 2025'){
   const ficha=fichaAmort(rs,[]);
-  hoja('Total del crédito',['Crédito','Empresa','Acreedor','Moneda',...columnasMesesAmort,'Aportaciones de Heriberto vinculadas en Gastos','Nota'],
-   [[c.id,c.empresa,c.acreedor,c.moneda,...valoresMesesAmort(ficha),importe(ficha.corte.acumulado),notaTaosAmort+' '+notaMesesAmort(ficha)]],[],[7]);
+  hoja('Total del crédito',['Crédito','Empresa','Acreedor','Moneda',...columnasMesesAmort,'Total de mensualidades programadas','Aportaciones de Heriberto vinculadas en Gastos','Nota'],
+   [[c.id,c.empresa,c.acreedor,c.moneda,...valoresMesesAmort(ficha),importe(rs.reduce((t,r)=>t+amortTot(r),0)),importe(ficha.corte.acumulado),notaTaosAmort+' '+notaMesesAmort(ficha)]],[],[7,8]);
   hoja('Tabla de amortización',columnasTaosAmort,
    rs.map(r=>[r.cuota,r.vence?fecha(r.vence):fechaVisibleAmort(r),importe(amortTot(r)),importe(r.pago)]),[1],[2,3]);
   const cargos=rs.flatMap(r=>(r.cargos||[]).map(p=>[r.cuota,fecha(p.fecha),importe(p.total),p.ref+marcaVinculoAmort(r,p)]));
