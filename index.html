@@ -336,10 +336,13 @@ function cargar(mensajeConfirmado){
 const rubrosAnuales=[groups[0],groups[1],gastosEmpresa,groups[2],groups[3]];
 const columnasAnuales=['Mes','Ingresos','Propiedades e inversiones','Nóminas',gastosEmpresa,'Gastos financieros','Por clasificar','Gastos totales','UTILIDAD/PÉRDIDA','Estado'];
 const colGastoTotal=columnasAnuales.indexOf('Gastos totales'),colEstadoAnual=columnasAnuales.length-1;
-const AMORT_REVISION='AUTOS-11';
+const AMORT_REVISION='AUTOS-12';
 let amortDatos=null,amortCargando=false;
 const amortTot=r=>r.total??(r.capital+r.interes+r.otros);
 const aporteAmort=r=>r.aporte??null;
+const referenciaHeribertoAmort=r=>r.clave==='ALCADI BBVA 5M'&&r.pago==null&&aporteAmort(r)!=null&&
+ /^2024-(08|09|10|11|12)-02$/.test(r.vence||'')
+ ?amortCash(aporteAmort(r),r.moneda)+' · Programada (sin registro en Gastos)':null;
 const fechaVisibleAmort=r=>r.venceOriginal||(r.vence?dateLabel(r.vence):'—');
 const mesCuotaAmort=r=>r.vence?.slice(0,7)||r.mesAsociacion||'';
 const ordenCuotaAmort=r=>r.vence||(r.mesAsociacion?r.mesAsociacion+'-00':'');
@@ -550,8 +553,8 @@ function rendirAmort(){
   const diferencias=rs.filter(r=>r.pago!=null&&aporteAmort(r)!=null&&r.pago!==aporteAmort(r));
   $('amortTabla').innerHTML=c?.clave==='TAOS 2025'?'<h3>Calendario de mensualidades</h3>'+tablaAmort(columnasTaosAmort,
    rs.map(r=>[r.cuota,fechaVisibleAmort(r),amortCash(amortTot(r),r.moneda),amortCash(r.pago,r.moneda)])):
-   c?.soloMensualidades?'<h3>Calendario de mensualidades</h3>'+tablaAmort(columnasSoloMensualidadesAmort,rs.map(r=>[r.cuota,fechaVisibleAmort(r),amortCash(amortTot(r),r.moneda),amortCash(r.pago,r.moneda)])):c?'<h3>Calendario de cuotas · '+esc(c.acreedor)+'</h3><p class="note">'+esc(c.moneda)+' · '+(c.vehiculo?'La mensualidad de la hoja es el importe a pagar. Los pagos registrados se muestran por separado.':'La mensualidad completa corresponde al calendario. La aportación registrada es solo lo que Heriberto entregó según Gastos.')+'</p><div class="scroll">'+tablaAmort(
-   columnasCalendarioAmort(c),rs.map(r=>ajustarCalendarioAmort(r,[r.cuota,amortCash(r.inicial,r.moneda),fechaVisibleAmort(r),...[r.capital,r.interes,r.otros,amortTot(r),r.saldo,aporteAmort(r)].map(n=>amortCash(n,r.moneda)),amortCash(r.pago,r.moneda)+(r.pago!=null&&r.mesAsociacion?' · Vinculada por mes':'')],amortCash(amortTot(r),r.moneda),amortCash(r.pagoAlcadi,r.moneda))))+'</div>'+
+   c?.soloMensualidades?'<h3>Calendario de mensualidades</h3>'+tablaAmort(columnasSoloMensualidadesAmort,rs.map(r=>[r.cuota,fechaVisibleAmort(r),amortCash(amortTot(r),r.moneda),amortCash(r.pago,r.moneda)])):c?'<h3>Calendario de cuotas · '+esc(c.acreedor)+'</h3><p class="note">'+esc(c.moneda)+' · '+(c.vehiculo?'La mensualidad de la hoja es el importe a pagar. Los pagos registrados se muestran por separado.':'La mensualidad completa corresponde al calendario. La aportación registrada se toma de Gastos.')+'</p>'+(rs.some(referenciaHeribertoAmort)?'<p class="note">Las aportaciones marcadas como programadas son de referencia y quedan fuera del total pagado.</p>':'')+'<div class="scroll">'+tablaAmort(
+   columnasCalendarioAmort(c),rs.map(r=>ajustarCalendarioAmort(r,[r.cuota,amortCash(r.inicial,r.moneda),fechaVisibleAmort(r),...[r.capital,r.interes,r.otros,amortTot(r),r.saldo,aporteAmort(r)].map(n=>amortCash(n,r.moneda)),referenciaHeribertoAmort(r)??(amortCash(r.pago,r.moneda)+(r.pago!=null&&r.mesAsociacion?' · Vinculada por mes':''))],amortCash(amortTot(r),r.moneda),amortCash(r.pagoAlcadi,r.moneda))))+'</div>'+
    (rs.some(r=>r.cargos?.length)?'<details><summary>Ver aportaciones de Heriberto y diferencias</summary>'+tablaAmort(['Periodo','Fecha del cargo','Importe','Origen'],rs.flatMap(r=>(r.cargos||[]).map(c=>[r.cuota,dateLabel(c.fecha),amortCash(c.total,r.moneda),c.ref+marcaVinculoAmort(r,c)])))+
    (diferencias.length?tablaAmort(['Periodo','Aportación registrada menos aportación programada'],diferencias.map(r=>[r.cuota,amortCash(r.pago-aporteAmort(r),r.moneda)])):'')+'</details>':''):'';
   $('amortImprimir').disabled=$('amortExcel').disabled=!c;
@@ -615,7 +618,7 @@ function libroAmortExcel(x,datosAmort,modo,filtro){
    [conCredito?2:0],[conCredito?3:1],conCredito?[27,12,18,18,32,62]:[18,18,32,62]);
  }
  function filaCalendarioExcel(r){
-  return [r.cuota,importe(r.inicial),r.vence?fecha(r.vence):fechaVisibleAmort(r),...[r.capital,r.interes,r.otros,amortTot(r),r.saldo,aporteAmort(r),r.pago].map(importe)];
+  return [r.cuota,importe(r.inicial),r.vence?fecha(r.vence):fechaVisibleAmort(r),...[r.capital,r.interes,r.otros,amortTot(r),r.saldo,aporteAmort(r)].map(importe),referenciaHeribertoAmort(r)??importe(r.pago)];
  }
  if(modo==='anual'){
   const rs=resumenAmort(datosAmort.filas,filtro,datosAmort.pendientes);
